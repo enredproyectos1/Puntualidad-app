@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Puntualidad Pro</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1FA0D8">
+
+<style>
+body { font-family: Arial; margin:0; background:#f4f6f8; text-align:center;}
+h1 { background:#1FA0D8; color:white; padding:15px; margin:0;}
+.container { padding:15px;}
+button, input { width:90%; padding:12px; margin:8px 0; font-size:16px; border-radius:10px;}
+button { background:#7AC143; color:white; border:none;}
+.card { background:white; margin:10px; padding:10px; border-radius:12px;}
+.winner { border:3px solid gold;}
+</style>
+</head>
+
+<body>
+<h1>🏆 Puntualidad</h1>
+
+<div class="container">
+
+<h3>Hora base</h3>
+<input type="time" id="baseHora">
+
+<h3>Cambiar nombre de grupos</h3>
+<div id="nombres"></div>
+
+<div id="botones"></div>
+
+<button onclick="reiniciar()">Reiniciar</button>
+
+<div id="resultados"></div>
+
+</div>
+
+<script>
+let baseHora = localStorage.getItem("baseHora") || "07:00";
+
+let nombres = JSON.parse(localStorage.getItem("nombres")) || {
+1:"Grupo 1",2:"Grupo 2",3:"Grupo 3",4:"Grupo 4"
+};
+
+let data = JSON.parse(localStorage.getItem("data")) || {
+1:[],2:[],3:[],4:[]
+};
+
+let orden = [];
+
+function init(){
+document.getElementById("baseHora").value = baseHora;
+
+let nombresDiv = document.getElementById("nombres");
+let botonesDiv = document.getElementById("botones");
+
+nombresDiv.innerHTML="";
+botonesDiv.innerHTML="";
+
+for(let i=1;i<=4;i++){
+nombresDiv.innerHTML += `<input value="${nombres[i]}" onchange="guardarNombre(${i}, this.value)">`;
+
+botonesDiv.innerHTML += `<button onclick="registrar(${i})">Registrar ${nombres[i]}</button>`;
+}
+}
+
+function guardarNombre(id,val){
+nombres[id]=val;
+localStorage.setItem("nombres", JSON.stringify(nombres));
+init();
+render();
+}
+
+document.getElementById("baseHora").addEventListener("change", e=>{
+baseHora = e.target.value;
+localStorage.setItem("baseHora", baseHora);
+});
+
+function minutosAntes(hora){
+let [h,m]=hora.split(":").map(Number);
+let [bh,bm]=baseHora.split(":").map(Number);
+return (bh*60+bm)-(h*60+m);
+}
+
+function puntos(min){
+if(min<=0) return 0;
+let mult=1;
+if(min>20) mult=5;
+else if(min>10) mult=3;
+else if(min>5) mult=2;
+return min*mult;
+}
+
+function bonusPos(){
+let p=orden.length;
+if(p===0) return 20;
+if(p===1) return 10;
+if(p===2) return 5;
+return 0;
+}
+
+function registrar(grupo){
+let ahora = new Date().toTimeString().slice(0,5);
+let min = minutosAntes(ahora);
+let pts = puntos(min)+bonusPos();
+
+data[grupo].push({pts});
+orden.push(grupo);
+
+localStorage.setItem("data", JSON.stringify(data));
+render();
+}
+
+function calc(arr){
+let total=arr.reduce((a,b)=>a+b.pts,0);
+let prom=arr.length? total/arr.length:0;
+
+let bonus=0;
+if(prom>15) bonus=30;
+else if(prom>10) bonus=15;
+
+let score=(prom+bonus)*Math.log(arr.length+1);
+
+return {total, prom:prom.toFixed(1), score:score.toFixed(1), n:arr.length};
+}
+
+function render(){
+let cont=document.getElementById("resultados");
+cont.innerHTML="";
+
+let res=[];
+
+for(let g in data){
+let r=calc(data[g]);
+res.push({g,...r});
+}
+
+res.sort((a,b)=>b.score-a.score);
+
+res.forEach((r,i)=>{
+let d=document.createElement("div");
+d.className="card";
+if(i===0) d.classList.add("winner");
+
+d.innerHTML=`
+<h3>${nombres[r.g]}</h3>
+<p>Score: ${r.score}</p>
+<p>Puntos: ${r.total}</p>
+<p>Promedio: ${r.prom}</p>
+<p>Registros: ${r.n}</p>
+`;
+
+cont.appendChild(d);
+});
+}
+
+function reiniciar(){
+localStorage.clear();
+location.reload();
+}
+
+init();
+render();
+
+if("serviceWorker" in navigator){
+navigator.serviceWorker.register("service-worker.js");
+}
+</script>
+
+</body>
+</html>
